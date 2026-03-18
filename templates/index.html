@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatGPT Export → AI Profile</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2e3245;
+      --accent: #6c63ff;
+      --accent-dim: #3d3880;
+      --text: #e2e8f0;
+      --muted: #8892a4;
+      --success: #34d399;
+      --error: #f87171;
+      --warn: #fbbf24;
+      --radius: 10px;
+      --font: 'Inter', system-ui, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 40px;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 32px;
+      line-height: 1.5;
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 36px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 20px;
+      position: relative;
+    }
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(108, 99, 255, 0.05);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .drop-icon { font-size: 2rem; margin-bottom: 8px; }
+    .drop-label { font-size: 0.95rem; color: var(--muted); }
+    .drop-label span { color: var(--accent); }
+    .file-list {
+      font-size: 0.82rem;
+      color: var(--success);
+      margin-top: 10px;
+      line-height: 1.6;
+    }
+
+    /* API key input */
+    .input-row { margin-bottom: 24px; }
+    .input-row input[type="password"],
+    .input-row input[type="text"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: 'Menlo', 'Consolas', monospace;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .input-row input:focus { border-color: var(--accent); }
+    .input-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .input-hint a { color: var(--accent); text-decoration: none; }
+
+    /* Button */
+    button#generate-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 13px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      letter-spacing: 0.01em;
+    }
+    button#generate-btn:hover:not(:disabled) { background: #7c74ff; }
+    button#generate-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Provider selector */
+    .provider-btn {
+      flex: 1;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .provider-btn.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .provider-btn:hover:not(.active) {
+      border-color: var(--muted);
+      color: var(--text);
+    }
+
+    /* Progress section */
+    #progress-section {
+      margin-top: 28px;
+      display: none;
+    }
+    .progress-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+    }
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+      max-height: 240px;
+      overflow-y: auto;
+      font-size: 0.82rem;
+      font-family: 'Menlo', 'Consolas', monospace;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+    .log-box .line-ok   { color: var(--success); }
+    .log-box .line-err  { color: var(--error); }
+    .log-box .line-spin { color: var(--warn); }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border: 2px solid var(--accent);
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Download button */
+    #download-section {
+      margin-top: 20px;
+      display: none;
+    }
+    button#download-btn {
+      width: 100%;
+      background: var(--success);
+      color: #0f1117;
+      border: none;
+      border-radius: 6px;
+      padding: 13px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button#download-btn:hover { background: #6ee7b7; }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 28px 0;
+    }
+
+    .doc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .doc-tag {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .doc-tag strong { color: var(--text); display: block; margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>ChatGPT Export → AI Profile</h1>
+  <p class="subtitle">
+    Upload your ChatGPT <code>conversations.json</code> export(s) and generate
+    8 structured profile documents ready to load into your personal AI assistant.
+  </p>
+
+  <!-- Drop zone -->
+  <label>Conversation files</label>
+  <div class="drop-zone" id="drop-zone">
+    <div class="drop-icon">📂</div>
+    <div class="drop-label">
+      Drop <span>conversations.json</span> files here, or click to browse
+    </div>
+    <div class="drop-label" style="font-size:0.78rem; margin-top:4px;">Multiple files supported</div>
+    <div class="file-list" id="file-list"></div>
+    <input type="file" id="file-input" accept=".json,application/json" multiple />
+  </div>
+
+  <!-- Provider selector -->
+  <label>AI Provider</label>
+  <div style="display:flex;gap:8px;margin-bottom:20px;">
+    <button type="button" class="provider-btn active" id="btn-gemini"  onclick="setProvider('gemini')">
+      ✦ Gemini <span style="font-size:0.72rem;opacity:.7;">(recommended)</span>
+    </button>
+    <button type="button" class="provider-btn" id="btn-anthropic" onclick="setProvider('anthropic')">
+      ◆ Anthropic Claude
+    </button>
+  </div>
+
+  <!-- Gemini key -->
+  <div class="input-row" id="row-gemini">
+    <label>Gemini API key</label>
+    <input type="password" id="gemini-key"
+      placeholder="AIza…  (leave blank if set in .env as GEMINI_API_KEY)"
+      autocomplete="off" />
+    <div class="input-hint">
+      Free key at
+      <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com</a>.
+      1M token context — no chunking, fastest results. Key used only this session.
+    </div>
+  </div>
+
+  <!-- Anthropic key -->
+  <div class="input-row" id="row-anthropic" style="display:none;">
+    <label>Anthropic API key</label>
+    <input type="password" id="anthropic-key"
+      placeholder="sk-ant-…  (leave blank if set in .env as ANTHROPIC_API_KEY)"
+      autocomplete="off" />
+    <div class="input-hint">
+      Key from
+      <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>.
+      30k token/min rate limit — processing takes ~15 min. Key used only this session.
+    </div>
+  </div>
+
+  <button id="generate-btn" disabled>Generate Profile Documents</button>
+
+  <!-- Progress -->
+  <div id="progress-section">
+    <hr class="divider" />
+    <div class="progress-label">
+      <span class="spinner" id="spinner"></span> Processing
+    </div>
+    <div class="log-box" id="log-box"></div>
+  </div>
+
+  <!-- Download -->
+  <div id="download-section">
+    <button id="download-btn">⬇ Download profile_documents.zip</button>
+  </div>
+
+  <hr class="divider" />
+
+  <!-- Document list -->
+  <label>Generated documents</label>
+  <div class="doc-grid">
+    <div class="doc-tag"><strong>00 Master Context</strong>Agent primer — load first</div>
+    <div class="doc-tag"><strong>01 Character Profile</strong>Six Human Needs analysis</div>
+    <div class="doc-tag"><strong>02 Skills Matrix</strong>Skills + identified gaps</div>
+    <div class="doc-tag"><strong>03 Communication Style</strong>How to talk with this person</div>
+    <div class="doc-tag"><strong>04 Knowledge Base</strong>Domains + mental models</div>
+    <div class="doc-tag"><strong>05 Goals & Aspirations</strong>Short/medium/long-term</div>
+    <div class="doc-tag"><strong>06 Frustrations</strong>Pain points + avoidance guide</div>
+    <div class="doc-tag"><strong>07 Learning Style</strong>How to teach this person</div>
+  </div>
+</div>
+
+<script>
+  const fileInput    = document.getElementById('file-input');
+  const dropZone     = document.getElementById('drop-zone');
+  const fileList     = document.getElementById('file-list');
+  const geminiInput  = document.getElementById('gemini-key');
+  const anthropicInput = document.getElementById('anthropic-key');
+  const genBtn       = document.getElementById('generate-btn');
+  const progressSec  = document.getElementById('progress-section');
+  const logBox       = document.getElementById('log-box');
+  const downloadSec  = document.getElementById('download-section');
+  const downloadBtn  = document.getElementById('download-btn');
+  const spinner      = document.getElementById('spinner');
+
+  let selectedFiles = [];
+  let sessionId     = null;
+  let activeProvider = 'gemini';
+
+  function setProvider(p) {
+    activeProvider = p;
+    document.getElementById('btn-gemini').classList.toggle('active', p === 'gemini');
+    document.getElementById('btn-anthropic').classList.toggle('active', p === 'anthropic');
+    document.getElementById('row-gemini').style.display    = p === 'gemini'    ? '' : 'none';
+    document.getElementById('row-anthropic').style.display = p === 'anthropic' ? '' : 'none';
+  }
+
+  // --- File selection ---
+  fileInput.addEventListener('change', () => {
+    selectedFiles = Array.from(fileInput.files);
+    updateFileList();
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    selectedFiles = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.json'));
+    updateFileList();
+  });
+
+  function updateFileList() {
+    if (selectedFiles.length === 0) {
+      fileList.textContent = '';
+      genBtn.disabled = true;
+      return;
+    }
+    fileList.innerHTML = selectedFiles
+      .map(f => `✓ ${f.name} (${(f.size / 1024).toFixed(0)} KB)`)
+      .join('<br>');
+    genBtn.disabled = false;
+  }
+
+  // --- Generate ---
+  genBtn.addEventListener('click', async () => {
+    if (selectedFiles.length === 0) return;
+
+    genBtn.disabled = true;
+    progressSec.style.display = 'block';
+    downloadSec.style.display = 'none';
+    logBox.innerHTML = '';
+    spinner.style.display = 'inline-block';
+
+    const formData = new FormData();
+    selectedFiles.forEach(f => formData.append('files', f));
+    formData.append('gemini_key',    geminiInput.value.trim());
+    formData.append('anthropic_key', anthropicInput.value.trim());
+
+    let uploadResp;
+    try {
+      uploadResp = await fetch('/upload', { method: 'POST', body: formData });
+    } catch (err) {
+      appendLog(`Network error: ${err.message}`, 'err');
+      resetBtn();
+      return;
+    }
+
+    if (!uploadResp.ok) {
+      const detail = await uploadResp.json().then(j => j.detail).catch(() => uploadResp.statusText);
+      appendLog(`Upload failed: ${detail}`, 'err');
+      resetBtn();
+      return;
+    }
+
+    const { session_id } = await uploadResp.json();
+    sessionId = session_id;
+
+    // --- SSE stream ---
+    const evtSource = new EventSource(`/stream/${sessionId}`);
+    evtSource.onmessage = e => {
+      const msg = e.data;
+      if (msg === '__DONE__') {
+        evtSource.close();
+        appendLog('All done!', 'ok');
+        spinner.style.display = 'none';
+        downloadSec.style.display = 'block';
+        genBtn.disabled = false;
+        return;
+      }
+      if (msg.startsWith('__ERROR__')) {
+        evtSource.close();
+        appendLog(msg.replace('__ERROR__ ', ''), 'err');
+        spinner.style.display = 'none';
+        genBtn.disabled = false;
+        return;
+      }
+      appendLog(msg, 'spin');
+    };
+    evtSource.onerror = () => {
+      evtSource.close();
+      appendLog('Connection lost. Check server logs.', 'err');
+      spinner.style.display = 'none';
+      genBtn.disabled = false;
+    };
+  });
+
+  function appendLog(msg, type) {
+    const line = document.createElement('div');
+    const prefix = type === 'ok' ? '✓ ' : type === 'err' ? '✗ ' : '⟳ ';
+    line.className = `line-${type}`;
+    line.textContent = prefix + msg;
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function resetBtn() {
+    spinner.style.display = 'none';
+    genBtn.disabled = false;
+  }
+
+  // --- Download ---
+  downloadBtn.addEventListener('click', () => {
+    if (!sessionId) return;
+    window.location.href = `/download/${sessionId}`;
+  });
+</script>
+
+</body>
+</html>
